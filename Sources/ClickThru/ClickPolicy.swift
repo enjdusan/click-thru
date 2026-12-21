@@ -10,13 +10,29 @@ struct ClickWindow: Equatable {
     var isVisible: Bool { opacity > 0 && !bounds.isEmpty }
 }
 
+struct ClickTarget {
+    let window: ClickWindow
+    let activationMayCoverClick: Bool
+
+    func allowsActivation(windowPreselected: Bool) -> Bool {
+        windowPreselected || !activationMayCoverClick
+    }
+}
+
 enum ClickPolicy {
+    static func acceptsPress(type: CGEventType, event: CGEvent, enabled: Bool, trusted: @autoclosure () -> Bool) -> Bool {
+        enabled && type == .leftMouseDown
+            && event.flags.intersection(ClickThruConfiguration.clickModifiers).isEmpty
+            && event.getIntegerValueField(.mouseEventClickState) == ClickThruConfiguration.firstClickCount
+            && trusted()
+    }
+
     static func target(
-        at point: CGPoint, in windows: [ClickWindow], frontmostProcess: pid_t?, ownProcess: pid_t, enabled: Bool,
-        trusted: Bool, isPlainPress: Bool, focusedWindowBounds: () -> CGRect? = { nil },
-        isExcludedDestination: (pid_t) -> Bool
-    ) -> ClickWindow? {
-        guard enabled, trusted, isPlainPress, let frontmostProcess else { return nil }
+        at point: CGPoint, in windows: [ClickWindow], frontmostProcess: pid_t?, ownProcess: pid_t,
+        focusedWindowBounds: () -> CGRect? = { nil },
+        excludedBundleIdentifiers: Set<String>, bundleIdentifier: (pid_t) -> String?
+    ) -> ClickTarget? {
+        guard let frontmostProcess else { return nil }
 
         let visibleWindows = windows.filter(\.isVisible)
         guard
@@ -39,10 +55,17 @@ enum ClickPolicy {
             })
         else { return nil }
 
-        guard !isExcludedDestination(target.processIdentifier) else { return nil }
-        if target.processIdentifier == frontmostProcess {
-            guard let bounds = focusedWindowBounds(), bounds != target.bounds else { return nil }
+        guard excludedBundleIdentifiers.isEmpty
+            || bundleIdentifier(target.processIdentifier).map({ !excludedBundleIdentifiers.contains($0) }) == true
+        else { return nil }
+
+        guard target.processIdentifier != frontmostProcess || focusedWindowBounds().map({ $0 != target.bounds }) == true
+        else { return nil }
+
+        let activationMayCoverClick = visibleWindows.contains {
+            $0.processIdentifier == target.processIdentifier && $0.number != target.number
+                && $0.layer != ClickThruConfiguration.cursorLayer && $0.bounds.contains(point)
         }
-        return target
+        return ClickTarget(window: target, activationMayCoverClick: activationMayCoverClick)
     }
 }

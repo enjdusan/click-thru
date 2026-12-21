@@ -11,9 +11,9 @@ final class ClickEventTap {
     func start() -> Bool {
         if let port {
             CGEvent.tapEnable(tap: port, enable: true)
-            if CGEvent.tapIsEnabled(tap: port) { return true }
-            stop()
         }
+        if let port, CGEvent.tapIsEnabled(tap: port) { return true }
+        stop()
 
         guard
             let port = CGEvent.tapCreate(
@@ -43,9 +43,8 @@ final class ClickEventTap {
 
     fileprivate func handle(_ type: CGEventType, _ event: CGEvent) {
         let deadline = DispatchTime.now() + ClickThruConfiguration.focusBudget
-        guard type == .leftMouseDown, port != nil,
-            event.flags.intersection(ClickThruConfiguration.clickModifiers).isEmpty,
-            event.getIntegerValueField(.mouseEventClickState) == ClickThruConfiguration.firstClickCount
+        guard ClickPolicy.acceptsPress(
+            type: type, event: event, enabled: port != nil, trusted: AccessibilityPermission.isGranted)
         else { return }
 
         let point = event.location

@@ -17,7 +17,7 @@ final class ClickThruMenuTests: XCTestCase {
             openAccessibilitySettings: {}, toggleClickThrough: {},
             frontmostApp: { activeApp },
             excludedApps: { preferences.excludedApps },
-            setExcludedApp: { preferences.excludedApps[$0] = $1 })
+            updateExclusions: preferences.updateExclusions)
 
         clickThruMenu.update(status: .permissionRequired, enabled: preferences.isEnabled)
         clickThruMenu.menu.delegate?.menuNeedsUpdate?(clickThruMenu.menu)
@@ -86,7 +86,7 @@ final class ClickThruMenuTests: XCTestCase {
     @MainActor private func makeMenu(toggleClickThrough: @escaping () -> Void = {}) -> ClickThruMenu {
         ClickThruMenu(
             openAccessibilitySettings: {}, toggleClickThrough: toggleClickThrough,
-            frontmostApp: { nil }, excludedApps: { [:] }, setExcludedApp: { _, _ in })
+            frontmostApp: { nil }, excludedApps: { [:] }, updateExclusions: { _ in })
     }
 
     @MainActor private func choose(_ title: String, in menu: NSMenu) throws {

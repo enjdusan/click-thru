@@ -3,35 +3,50 @@ import XCTest
 
 @testable import ClickThru
 
+private enum TestProcess {
+    static let editor: pid_t = 100
+    static let browser: pid_t = 200
+    static let clickThru: pid_t = 300
+    static let system: pid_t = 400
+}
+
+private let editorIdentifier = "example.editor"
+private let browserIdentifier = "example.browser"
+
 final class ClickPolicyTests: XCTestCase {
     private let editor = ClickWindow(
-        number: 10, processIdentifier: 100, layer: ClickThruConfiguration.normalWindowLayer,
+        number: 10, processIdentifier: TestProcess.editor, layer: ClickThruConfiguration.normalWindowLayer,
         bounds: CGRect(x: 0, y: 30, width: 400, height: 600), opacity: 1)
     private let browser = ClickWindow(
-        number: 20, processIdentifier: 200, layer: ClickThruConfiguration.normalWindowLayer,
+        number: 20, processIdentifier: TestProcess.browser, layer: ClickThruConfiguration.normalWindowLayer,
         bounds: CGRect(x: 400, y: 30, width: 400, height: 600), opacity: 1)
     private let browserButton = CGPoint(x: 500, y: 300)
     private let otherBrowserWindow = ClickWindow(
-        number: 30, processIdentifier: 200, layer: ClickThruConfiguration.normalWindowLayer,
+        number: 30, processIdentifier: TestProcess.browser, layer: ClickThruConfiguration.normalWindowLayer,
         bounds: CGRect(x: 400, y: 650, width: 400, height: 300), opacity: 1)
 
-    func testPlainClickChoosesTheVisibleBrowserWindow() { XCTAssertEqual(pick(), browser) }
+    func testPlainClickChoosesTheVisibleBrowserWindow() { XCTAssertEqual(pick()?.window, browser) }
 
     func testClickIntoAnExcludedAppPassesThroughUntilRemoved() {
         let windows = [editor, browser, otherBrowserWindow]
         let otherBrowserButton = CGPoint(x: otherBrowserWindow.bounds.midX, y: otherBrowserWindow.bounds.midY)
-        var excludedProcesses = Set([browser.processIdentifier])
-        XCTAssertNil(pick(windows: windows, excludedProcesses: excludedProcesses))
-        XCTAssertNil(pick(point: otherBrowserButton, windows: windows, excludedProcesses: excludedProcesses))
+        var excludedApps = Set([browserIdentifier])
+        XCTAssertNil(pick(windows: windows, excludedApps: excludedApps))
+        XCTAssertNil(pick(point: otherBrowserButton, windows: windows, excludedApps: excludedApps))
 
-        excludedProcesses.remove(browser.processIdentifier)
-        XCTAssertEqual(pick(windows: windows, excludedProcesses: excludedProcesses), browser)
+        excludedApps.remove(browserIdentifier)
+        XCTAssertEqual(pick(windows: windows, excludedApps: excludedApps)?.window, browser)
         XCTAssertEqual(
-            pick(point: otherBrowserButton, windows: windows, excludedProcesses: excludedProcesses), otherBrowserWindow)
+            pick(point: otherBrowserButton, windows: windows, excludedApps: excludedApps)?.window, otherBrowserWindow)
     }
 
     func testClickFromAnExcludedAppCanChooseAnAllowedDestination() {
-        XCTAssertEqual(pick(excludedProcesses: [editor.processIdentifier]), browser)
+        XCTAssertEqual(pick(excludedApps: [editorIdentifier])?.window, browser)
+    }
+
+    func testUnknownDestinationAppPassesThroughWhenExclusionsApply() {
+        XCTAssertNil(pick(excludedApps: [editorIdentifier], bundleIdentifiers: [:]))
+        XCTAssertEqual(pick(bundleIdentifiers: [:])?.window, browser)
     }
 
     func testPlainClickIntoTheActiveWindowPassesThrough() {
@@ -46,11 +61,28 @@ final class ClickPolicyTests: XCTestCase {
         XCTAssertNil(pick(trusted: false))
     }
 
-    func testModifiedPressAndOtherButtonsPassThrough() { XCTAssertNil(pick(isPlainPress: false)) }
+    func testModifiedPressAndOtherButtonsPassThrough() throws {
+        let modifiers: [CGEventFlags] = [.maskShift, .maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn, .maskHelp]
+        for flags in modifiers {
+            XCTAssertNil(pick(event: try press(flags: flags)))
+        }
+        let otherEvents: [CGEventType] = [.rightMouseDown, .otherMouseDown, .leftMouseDragged, .leftMouseUp]
+        for type in otherEvents {
+            XCTAssertNil(pick(event: try press(type: type)))
+        }
+    }
+
+    func testSecondClickPassesThrough() throws {
+        XCTAssertNil(pick(event: try press(clickCount: 2)))
+    }
+
+    func testCapsLockStillAllowsAnUnmodifiedClick() throws {
+        XCTAssertEqual(pick(event: try press(flags: .maskAlphaShift))?.window, browser)
+    }
 
     func testClickOutsideAnOpenMenuPassesThrough() {
         let menu = ClickWindow(
-            number: 30, processIdentifier: 100, layer: ClickThruConfiguration.popupMenuLayer,
+            number: 30, processIdentifier: TestProcess.editor, layer: ClickThruConfiguration.popupMenuLayer,
             bounds: CGRect(x: 0, y: 30, width: 100, height: 150), opacity: 1)
         XCTAssertNil(pick(windows: [menu, editor, browser]))
     }
@@ -62,20 +94,20 @@ final class ClickPolicyTests: XCTestCase {
             ]
         for layer in layers {
             let surface = ClickWindow(
-                number: 30, processIdentifier: 400, layer: layer, bounds: browser.bounds, opacity: 1)
+                number: 30, processIdentifier: TestProcess.system, layer: layer, bounds: browser.bounds, opacity: 1)
             XCTAssertNil(pick(windows: [surface, editor, browser]))
         }
     }
 
     func testClickChoosesAnExactWindowOfTheInactiveApp() {
-        XCTAssertEqual(pick(windows: [editor, otherBrowserWindow, browser]), browser)
+        XCTAssertEqual(pick(windows: [editor, otherBrowserWindow, browser])?.window, browser)
     }
 
     func testClickChoosesAnotherWindowOfTheActiveApp() {
         XCTAssertEqual(
             pick(
                 windows: [browser, otherBrowserWindow, editor], frontmost: browser.processIdentifier,
-                focusedWindowBounds: otherBrowserWindow.bounds),
+                focusedWindowBounds: otherBrowserWindow.bounds)?.window,
             browser)
     }
 
@@ -85,8 +117,22 @@ final class ClickPolicyTests: XCTestCase {
             bounds: CGRect(x: 650, y: 30, width: 400, height: 600), opacity: 1)
         let windows = [editor, upperBrowserWindow, browser]
 
-        XCTAssertEqual(pick(point: CGPoint(x: 700, y: 300), windows: windows), upperBrowserWindow)
-        XCTAssertEqual(pick(point: browserButton, windows: windows), browser)
+        XCTAssertEqual(pick(point: CGPoint(x: 700, y: 300), windows: windows)?.window, upperBrowserWindow)
+        XCTAssertEqual(pick(point: browserButton, windows: windows)?.window, browser)
+    }
+
+    func testOverlapAtTheClickRequiresSuccessfulWindowPreselection() throws {
+        let overlappingWindow = ClickWindow(
+            number: 31, processIdentifier: browser.processIdentifier, layer: browser.layer,
+            bounds: CGRect(x: 450, y: 30, width: 400, height: 600), opacity: 1)
+
+        let target = try XCTUnwrap(pick(windows: [editor, browser, overlappingWindow]))
+        XCTAssertEqual(target.window, browser)
+        XCTAssertFalse(target.allowsActivation(windowPreselected: false))
+        XCTAssertTrue(target.allowsActivation(windowPreselected: true))
+
+        let targetWithoutOverlap = try XCTUnwrap(pick(windows: [editor, browser, otherBrowserWindow]))
+        XCTAssertTrue(targetWithoutOverlap.allowsActivation(windowPreselected: false))
     }
 
     func testIndistinguishableWindowsOfTheSameAppPassThrough() {
@@ -105,14 +151,29 @@ final class ClickPolicyTests: XCTestCase {
     }
 
     private func pick(
-        point: CGPoint? = nil, windows: [ClickWindow]? = nil, frontmost: pid_t? = 100, enabled: Bool = true,
-        trusted: Bool = true, isPlainPress: Bool = true, focusedWindowBounds: CGRect? = nil,
-        excludedProcesses: Set<pid_t> = []
-    ) -> ClickWindow? {
-        ClickPolicy.target(
-            at: point ?? browserButton, in: windows ?? [editor, browser], frontmostProcess: frontmost, ownProcess: 300,
-            enabled: enabled, trusted: trusted, isPlainPress: isPlainPress, focusedWindowBounds: { focusedWindowBounds },
-            isExcludedDestination: { excludedProcesses.contains($0) }
+        point: CGPoint? = nil, windows: [ClickWindow]? = nil, frontmost: pid_t? = TestProcess.editor, enabled: Bool = true,
+        trusted: Bool = true, event: CGEvent? = nil, focusedWindowBounds: CGRect? = nil,
+        excludedApps: Set<String> = [],
+        bundleIdentifiers: [pid_t: String] = [TestProcess.editor: editorIdentifier, TestProcess.browser: browserIdentifier]
+    ) -> ClickTarget? {
+        guard let event = event ?? (try? press()),
+            ClickPolicy.acceptsPress(type: event.type, event: event, enabled: enabled, trusted: trusted)
+        else { return nil }
+        return ClickPolicy.target(
+            at: point ?? browserButton, in: windows ?? [editor, browser], frontmostProcess: frontmost,
+            ownProcess: TestProcess.clickThru,
+            focusedWindowBounds: { focusedWindowBounds },
+            excludedBundleIdentifiers: excludedApps, bundleIdentifier: { bundleIdentifiers[$0] }
         )
+    }
+
+    private func press(type: CGEventType = .leftMouseDown, flags: CGEventFlags = [], clickCount: Int64 = 1) throws
+        -> CGEvent
+    {
+        let event = try XCTUnwrap(CGEvent(source: nil))
+        event.type = type
+        event.flags = flags
+        event.setIntegerValueField(.mouseEventClickState, value: clickCount)
+        return event
     }
 }

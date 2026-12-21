@@ -9,7 +9,7 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
         toggleClickThrough: { [weak self] in self?.toggleEnabled() },
         frontmostApp: Self.frontmostApp,
         excludedApps: { [preferences] in preferences.excludedApps },
-        setExcludedApp: { [weak self] identifier, name in self?.setExcludedApp(identifier: identifier, name: name) })
+        updateExclusions: { [weak self] change in self?.updateExclusions(change) })
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private var permissionTimer: Timer?
 
@@ -66,17 +66,14 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
         return (identifier, app.localizedName ?? identifier)
     }
 
-    private func setExcludedApp(identifier: String, name: String?) {
-        var excludedApps = preferences.excludedApps
-        excludedApps[identifier] = name
-        preferences.excludedApps = excludedApps
-        clickEventTap.excludedBundleIdentifiers = Set(excludedApps.keys)
+    private func updateExclusions(_ change: AppExclusionChange) {
+        preferences.updateExclusions(change)
+        clickEventTap.excludedBundleIdentifiers = Set(preferences.excludedApps.keys)
     }
 
     private func showFirstLaunchExplanation() {
-        let preferences = UserDefaults.standard
-        guard !preferences.bool(forKey: ClickThruConfiguration.explanationShownKey) else { return }
-        preferences.set(true, forKey: ClickThruConfiguration.explanationShownKey)
+        guard !preferences.hasHandledFirstLaunch else { return }
+        preferences.hasHandledFirstLaunch = true
         guard !AccessibilityPermission.isGranted else { return }
 
         let alert = NSAlert()

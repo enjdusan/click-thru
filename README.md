@@ -41,3 +41,22 @@ Run `make test` to check the window choice, menu and saved preferences.
 3. With the browser in focus, click a control in another supported app. Check that it responds to the first click.
 4. Quit and reopen ClickThru. Check that the browser is still under **Excluded Apps**.
 5. Remove the browser from the list. Repeat the ClickThru counter check in step 3 under **Test**.
+
+### Check Accessibility access
+
+1. On a first launch without Accessibility access, choose **Not Now**. Check that the menu shows **Accessibility access is required**. Repeat the counter check with normal macOS behavior from step 2 under **Test**.
+2. Choose **Open Accessibility Settings**. Turn on access for ClickThru. Check that the menu reports that access is granted without a relaunch.
+3. Enable ClickThru if it is paused. Turn off access in System Settings. Check that the slash returns and that clicks use normal macOS behavior.
+4. Turn on access again. Repeat the counter check in step 3 under **Test**. Choose **Quit ClickThru**. Check that the icon disappears.
+
+### Check Start at Login
+
+1. Open a copy of ClickThru from Applications. On first launch, check that **Start at Login** is off.
+2. Turn on **Start at Login**. Sign out and sign in again. Check that one ClickThru icon appears and that **Start at Login** is still on.
+3. Turn off **Start at Login**. Check that the icon stays visible. Sign out and sign in again. Check that ClickThru stays closed until you open it yourself.
+
+### Check a slow app
+
+1. With ClickThru on, choose a slow or unresponsive app with a visible, harmless control.
+2. Focus Codex. Click the control once. Check that you can keep using the pointer while the app is slow.
+3. When the app responds, check that the control runs at most once. Watch for any further action without another click.

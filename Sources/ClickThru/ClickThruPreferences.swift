@@ -1,5 +1,10 @@
 import Foundation
 
+enum AppExclusionChange {
+    case add(identifier: String, name: String)
+    case remove(identifier: String)
+}
+
 struct ClickThruPreferences {
     private let defaults: UserDefaults
 
@@ -13,8 +18,24 @@ struct ClickThruPreferences {
         nonmutating set { defaults.set(newValue, forKey: ClickThruConfiguration.enabledKey) }
     }
 
-    var excludedApps: [String: String] {
+    var hasHandledFirstLaunch: Bool {
+        get { defaults.bool(forKey: ClickThruConfiguration.explanationShownKey) }
+        nonmutating set { defaults.set(newValue, forKey: ClickThruConfiguration.explanationShownKey) }
+    }
+
+    private(set) var excludedApps: [String: String] {
         get { defaults.dictionary(forKey: ClickThruConfiguration.excludedAppsKey) as? [String: String] ?? [:] }
         nonmutating set { defaults.set(newValue, forKey: ClickThruConfiguration.excludedAppsKey) }
+    }
+
+    func updateExclusions(_ change: AppExclusionChange) {
+        var exclusions = excludedApps
+        switch change {
+        case .add(let identifier, let name):
+            exclusions[identifier] = name
+        case .remove(let identifier):
+            exclusions.removeValue(forKey: identifier)
+        }
+        excludedApps = exclusions
     }
 }

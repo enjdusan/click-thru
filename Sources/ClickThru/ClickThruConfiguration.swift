@@ -36,7 +36,7 @@ enum ClickThruConfiguration {
     static let focusPollInterval: TimeInterval = 0.01
     static let firstClickCount: Int64 = 1
     static let clickModifiers: CGEventFlags = [
-        .maskAlphaShift, .maskShift, .maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn, .maskHelp,
+        .maskShift, .maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn, .maskHelp,
     ]
     static let orderedMouseEvents: CGEventMask =
         (1 << CGEventType.leftMouseDown.rawValue)

@@ -8,27 +8,26 @@ enum WindowFocus {
         else { return }
         let ownProcess = ProcessInfo.processInfo.processIdentifier
 
-        func target() -> ClickWindow? {
+        func target() -> ClickTarget? {
             guard DispatchTime.now() < deadline,
+                AccessibilityPermission.isGranted,
                 NSWorkspace.shared.frontmostApplication?.processIdentifier == frontmostProcess,
                 let windows = onScreenWindows()
             else { return nil }
             return ClickPolicy.target(
-                at: point, in: windows, frontmostProcess: frontmostProcess, ownProcess: ownProcess, enabled: true,
-                trusted: AccessibilityPermission.isGranted, isPlainPress: true,
+                at: point, in: windows, frontmostProcess: frontmostProcess, ownProcess: ownProcess,
                 focusedWindowBounds: {
                     focusedWindowBounds(in: AXUIElementCreateApplication(frontmostProcess), deadline: deadline)
                 },
-                isExcludedDestination: { processIdentifier in
-                    guard !excludedBundleIdentifiers.isEmpty,
-                        let identifier = NSRunningApplication(processIdentifier: processIdentifier)?.bundleIdentifier
-                    else { return false }
-                    return excludedBundleIdentifiers.contains(identifier)
+                excludedBundleIdentifiers: excludedBundleIdentifiers,
+                bundleIdentifier: { processIdentifier in
+                    NSRunningApplication(processIdentifier: processIdentifier)?.bundleIdentifier
                 })
         }
 
-        guard let destination = target(),
-            NSRunningApplication(processIdentifier: destination.processIdentifier)?.activationPolicy == .regular
+        guard let selection = target() else { return }
+        let destination = selection.window
+        guard NSRunningApplication(processIdentifier: destination.processIdentifier)?.activationPolicy == .regular
         else { return }
 
         let system = AXUIElementCreateSystemWide()
@@ -42,14 +41,16 @@ enum WindowFocus {
 
         let application = AXUIElementCreateApplication(destination.processIdentifier)
         guard let window = exactWindow(in: application, matching: destination.bounds, deadline: deadline),
-            target() == destination
+            let confirmedSelection = target(), confirmedSelection.window == destination
         else { return }
 
         let needsActivation = destination.processIdentifier != frontmostProcess
         if needsActivation {
             guard setTimeLimit(on: window, deadline: deadline) else { return }
-            _ = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
-            guard setTimeLimit(on: application, deadline: deadline) else { return }
+            let preselected = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue) == .success
+            guard confirmedSelection.allowsActivation(windowPreselected: preselected),
+                setTimeLimit(on: application, deadline: deadline)
+            else { return }
             let result = AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
             guard result == .success || result == .cannotComplete else { return }
         } else {
@@ -57,23 +58,31 @@ enum WindowFocus {
         }
 
         var canRefocusAfterActivation = needsActivation
-        let attributes = [kAXFrontmostAttribute, kAXFocusedWindowAttribute] as CFArray
         while setTimeLimit(on: application, deadline: deadline) {
-            var values: CFArray?
-            if AXUIElementCopyMultipleAttributeValues(application, attributes, [], &values) == .success,
-                let values = values as? [Any], values.count == 2, values[0] as? Bool == true
-            {
-                if CFEqual(values[1] as CFTypeRef, window) { return }
-                if canRefocusAfterActivation {
-                    // Some apps restore their last focused window during activation.
-                    canRefocusAfterActivation = false
-                    requestFocus(on: window, deadline: deadline)
-                }
+            let status = focusStatus(of: window, in: application)
+            if status.hasExactFocus { return }
+            if status.isFrontmost, canRefocusAfterActivation {
+                // Some apps restore their last focused window during activation.
+                canRefocusAfterActivation = false
+                requestFocus(on: window, deadline: deadline)
             }
             let remaining = remainingTime(until: deadline)
             guard remaining > 0 else { return }
             Thread.sleep(forTimeInterval: min(remaining, ClickThruConfiguration.focusPollInterval))
         }
+    }
+
+    private static func focusStatus(of window: AXUIElement, in application: AXUIElement)
+        -> (isFrontmost: Bool, hasExactFocus: Bool)
+    {
+        var values: CFArray?
+        let attributes = [kAXFrontmostAttribute, kAXFocusedWindowAttribute]
+        guard AXUIElementCopyMultipleAttributeValues(application, attributes as CFArray, [], &values) == .success,
+            let values = values as? [CFTypeRef], values.count == attributes.count, values.first as? Bool == true,
+            let focusedWindow = values.last
+        else { return (false, false) }
+
+        return (true, CFGetTypeID(focusedWindow) == AXUIElementGetTypeID() && CFEqual(focusedWindow, window))
     }
 
     private static func requestFocus(on window: AXUIElement, deadline: DispatchTime) {
@@ -134,17 +143,18 @@ enum WindowFocus {
 
     private static func frame(of window: AXUIElement, deadline: DispatchTime) -> CGRect? {
         var values: CFArray?
-        let attributes = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
+        let attributes = [kAXPositionAttribute, kAXSizeAttribute]
         guard setTimeLimit(on: window, deadline: deadline),
-            AXUIElementCopyMultipleAttributeValues(window, attributes, [], &values) == .success,
-            let geometry = values as? [CFTypeRef], geometry.count == 2,
-            geometry.allSatisfy({ CFGetTypeID($0) == AXValueGetTypeID() })
+            AXUIElementCopyMultipleAttributeValues(window, attributes as CFArray, [], &values) == .success,
+            let geometry = values as? [CFTypeRef], geometry.count == attributes.count,
+            let positionValue = geometry.first, CFGetTypeID(positionValue) == AXValueGetTypeID(),
+            let sizeValue = geometry.last, CFGetTypeID(sizeValue) == AXValueGetTypeID()
         else { return nil }
 
         var position = CGPoint.zero
         var size = CGSize.zero
-        guard AXValueGetValue(geometry[0] as! AXValue, .cgPoint, &position),
-            AXValueGetValue(geometry[1] as! AXValue, .cgSize, &size)
+        guard AXValueGetValue(positionValue as! AXValue, .cgPoint, &position),
+            AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
         else { return nil }
         return CGRect(origin: position, size: size)
     }
