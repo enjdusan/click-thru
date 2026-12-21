@@ -11,6 +11,7 @@ final class ClickThruMenu: NSObject {
         action: #selector(openSettings),
         keyEquivalent: ""
     )
+    private let startAtLogin = StartAtLoginMenuItem()
     private let openAccessibilitySettings: () -> Void
 
     init(openAccessibilitySettings: @escaping () -> Void) {
@@ -23,6 +24,7 @@ final class ClickThruMenu: NSObject {
         menu.addItem(.separator())
         settingsItem.target = self
         menu.addItem(settingsItem)
+        menu.addItem(startAtLogin.item)
         menu.addItem(.separator())
         let quitItem = NSMenuItem(
             title: ClickThruConfiguration.quit,

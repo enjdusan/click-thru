@@ -10,6 +10,8 @@ enum ClickThruConfiguration {
     static let openAccessibilitySettings = "Open Accessibility Settings"
     static let settingsAddress = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
     static let notNow = "Not Now"
+    static let startAtLogin = "Start at Login"
+    static let startAtLoginChangeFailed = "Could not change Start at Login."
     static let quit = "Quit ClickThru"
     static let icon = "cursorarrow"
     static let blockedIcon = "cursorarrow.slash"
