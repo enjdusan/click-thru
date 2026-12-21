@@ -23,3 +23,11 @@ Run `make test` to check the window choice, menu and saved preferences.
 3. Enable ClickThru and focus Codex. Move the pointer over the button. Check that Codex keeps focus. Click **Add one** once. Check that the browser gains focus and the count increases by one.
 4. Repeat with the link, text field and toggle. Check that double-clicks, drags and shortcut clicks keep their normal behavior. Dismiss an open menu by clicking over the button. Check that the count stays unchanged.
 5. Pause ClickThru and relaunch it. Check that the slash is still on the icon. Repeat step 2.
+
+### Check two windows of the same app
+
+1. Reopen the counter page in a second window of the same browser. Arrange the windows so that both **Add one** buttons are visible.
+2. Enable ClickThru. Focus one browser window, then focus Codex. Click **Add one** in the other browser window once. Check that this window gains focus and only its count increases by one.
+3. Keep the browser active. Click **Add one** in the other window once. Check that focus moves to this window and only its count increases by one.
+4. Overlap the two windows. Check that clicking **Add one** in the upper window changes only its count. Click **Add one** in an exposed part of the lower window. Check that the lower window gains focus and only its count increases by one.
+5. Pause ClickThru. Focus Codex. Repeat the click in each browser window and compare it with the browser's usual behavior from step 2 above.
