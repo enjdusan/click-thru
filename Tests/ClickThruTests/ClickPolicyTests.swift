@@ -14,6 +14,18 @@ final class ClickPolicyTests: XCTestCase {
 
     func testPlainClickChoosesTheVisibleBrowserWindow() { XCTAssertEqual(pick(), browser) }
 
+    func testClickIntoAnExcludedAppPassesThroughUntilRemoved() {
+        var excludedProcesses = Set([browser.processIdentifier])
+        XCTAssertNil(pick(excludedProcesses: excludedProcesses))
+
+        excludedProcesses.remove(browser.processIdentifier)
+        XCTAssertEqual(pick(excludedProcesses: excludedProcesses), browser)
+    }
+
+    func testClickFromAnExcludedAppCanChooseAnAllowedDestination() {
+        XCTAssertEqual(pick(excludedProcesses: [editor.processIdentifier]), browser)
+    }
+
     func testPlainClickIntoTheActiveWindowPassesThrough() { XCTAssertNil(pick(frontmost: browser.processIdentifier)) }
 
     func testDisabledOrUntrustedClickThroughPassesThrough() {
@@ -56,10 +68,11 @@ final class ClickPolicyTests: XCTestCase {
 
     private func pick(
         point: CGPoint? = nil, windows: [ClickWindow]? = nil, frontmost: pid_t? = 100, enabled: Bool = true,
-        trusted: Bool = true, isPlainPress: Bool = true
+        trusted: Bool = true, isPlainPress: Bool = true, excludedProcesses: Set<pid_t> = []
     ) -> ClickWindow? {
         ClickPolicy.target(
             at: point ?? browserButton, in: windows ?? [editor, browser], frontmostProcess: frontmost, ownProcess: 300,
-            enabled: enabled, trusted: trusted, isPlainPress: isPlainPress)
+            enabled: enabled, trusted: trusted, isPlainPress: isPlainPress,
+            isExcludedDestination: { excludedProcesses.contains($0) })
     }
 }

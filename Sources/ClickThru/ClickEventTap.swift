@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 
 final class ClickEventTap {
+    var excludedBundleIdentifiers: Set<String> = []
     private let focusQueue = DispatchQueue(label: ClickThruConfiguration.focusQueueLabel, qos: .userInteractive)
     private let focusAvailable = DispatchSemaphore(value: 1)
     private var port: CFMachPort?
@@ -51,12 +52,12 @@ final class ClickEventTap {
         guard focusAvailable.wait(timeout: .now()) == .success else { return }
 
         let finished = DispatchSemaphore(value: 0)
-        focusQueue.async { [focusAvailable] in
+        focusQueue.async { [focusAvailable, excludedBundleIdentifiers] in
             defer {
                 focusAvailable.signal()
                 finished.signal()
             }
-            WindowFocus.prepareClick(at: point, deadline: deadline)
+            WindowFocus.prepareClick(at: point, deadline: deadline, excludedBundleIdentifiers: excludedBundleIdentifiers)
         }
         // Keep the original down, drag and up in order even when Accessibility takes too long.
         _ = finished.wait(timeout: deadline)

@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 
 enum WindowFocus {
-    static func prepareClick(at point: CGPoint, deadline: DispatchTime) {
+    static func prepareClick(at point: CGPoint, deadline: DispatchTime, excludedBundleIdentifiers: Set<String>) {
         guard DispatchTime.now() < deadline, AccessibilityPermission.isGranted else { return }
         let frontmostProcess = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let ownProcess = ProcessInfo.processInfo.processIdentifier
@@ -10,7 +10,13 @@ enum WindowFocus {
             guard DispatchTime.now() < deadline, let windows = onScreenWindows() else { return nil }
             return ClickPolicy.target(
                 at: point, in: windows, frontmostProcess: frontmostProcess, ownProcess: ownProcess, enabled: true,
-                trusted: AccessibilityPermission.isGranted, isPlainPress: true)
+                trusted: AccessibilityPermission.isGranted, isPlainPress: true
+            ) { processIdentifier in
+                guard !excludedBundleIdentifiers.isEmpty,
+                    let identifier = NSRunningApplication(processIdentifier: processIdentifier)?.bundleIdentifier
+                else { return false }
+                return excludedBundleIdentifiers.contains(identifier)
+            }
         }
 
         guard let destination = target(),

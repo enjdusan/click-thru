@@ -16,7 +16,7 @@ enum ClickThruStatus {
 }
 
 @MainActor
-final class ClickThruMenu: NSObject {
+final class ClickThruMenu: NSObject, NSMenuDelegate {
     let menu = NSMenu()
     private let permissionItem = NSMenuItem()
     private let statusItem = NSMenuItem()
@@ -32,13 +32,26 @@ final class ClickThruMenu: NSObject {
         keyEquivalent: ""
     )
     private let startAtLogin = StartAtLoginMenuItem()
+    private let exclusionsMenu = NSMenu()
     private let toggleClickThrough: () -> Void
     private let openAccessibilitySettings: () -> Void
+    private let frontmostApp: () -> (identifier: String, name: String)?
+    private let excludedApps: () -> [String: String]
+    private let setExcludedApp: (String, String?) -> Void
 
-    init(openAccessibilitySettings: @escaping () -> Void, toggleClickThrough: @escaping () -> Void) {
+    init(
+        openAccessibilitySettings: @escaping () -> Void, toggleClickThrough: @escaping () -> Void,
+        frontmostApp: @escaping () -> (identifier: String, name: String)?,
+        excludedApps: @escaping () -> [String: String],
+        setExcludedApp: @escaping (String, String?) -> Void
+    ) {
         self.toggleClickThrough = toggleClickThrough
         self.openAccessibilitySettings = openAccessibilitySettings
+        self.frontmostApp = frontmostApp
+        self.excludedApps = excludedApps
+        self.setExcludedApp = setExcludedApp
         super.init()
+        menu.delegate = self
         menu.addItem(permissionItem)
         menu.addItem(statusItem)
         instructionsItem.title = ClickThruConfiguration.accessInstructions
@@ -49,11 +62,46 @@ final class ClickThruMenu: NSObject {
         settingsItem.target = self
         menu.addItem(settingsItem)
         menu.addItem(startAtLogin.item)
+        let exclusionsItem = NSMenuItem(title: ClickThruConfiguration.excludedApps, action: nil, keyEquivalent: "")
+        exclusionsItem.submenu = exclusionsMenu
+        menu.addItem(exclusionsItem)
         menu.addItem(.separator())
         let quitItem = NSMenuItem(
             title: ClickThruConfiguration.quit, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         quitItem.target = NSApplication.shared
         menu.addItem(quitItem)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        let currentApp = frontmostApp()
+        let exclusions = excludedApps()
+        exclusionsMenu.removeAllItems()
+        if let currentApp, exclusions[currentApp.identifier] == nil {
+            addExclusionItem(
+                String(format: ClickThruConfiguration.excludeApp, currentApp.name),
+                identifier: currentApp.identifier, name: currentApp.name)
+            if !exclusions.isEmpty { exclusionsMenu.addItem(.separator()) }
+        }
+
+        let sortedExclusions = exclusions.sorted { $0.value.localizedStandardCompare($1.value) == .orderedAscending }
+        for (identifier, name) in sortedExclusions {
+            addExclusionItem(String(format: ClickThruConfiguration.removeExcludedApp, name), identifier: identifier)
+        }
+        if exclusionsMenu.items.isEmpty {
+            exclusionsMenu.addItem(withTitle: ClickThruConfiguration.noExcludedApps, action: nil, keyEquivalent: "")
+        }
+    }
+
+    private func addExclusionItem(_ title: String, identifier: String, name: String? = nil) {
+        let item = NSMenuItem(title: title, action: #selector(changeExclusion), keyEquivalent: "")
+        item.target = self
+        item.representedObject = (identifier: identifier, name: name)
+        exclusionsMenu.addItem(item)
+    }
+
+    @objc private func changeExclusion(_ item: NSMenuItem) {
+        guard let app = item.representedObject as? (identifier: String, name: String?) else { return }
+        setExcludedApp(app.identifier, app.name)
     }
 
     func update(status: ClickThruStatus, enabled: Bool) {

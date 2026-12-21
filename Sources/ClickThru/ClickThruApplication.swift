@@ -6,11 +6,15 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
     private let preferences = ClickThruPreferences()
     private lazy var clickThruMenu = ClickThruMenu(
         openAccessibilitySettings: AccessibilityPermission.openSettings,
-        toggleClickThrough: { [weak self] in self?.toggleEnabled() })
+        toggleClickThrough: { [weak self] in self?.toggleEnabled() },
+        frontmostApp: Self.frontmostApp,
+        excludedApps: { [preferences] in preferences.excludedApps },
+        setExcludedApp: { [weak self] identifier, name in self?.setExcludedApp(identifier: identifier, name: name) })
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private var permissionTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        clickEventTap.excludedBundleIdentifiers = Set(preferences.excludedApps.keys)
         statusItem.menu = clickThruMenu.menu
         statusItem.button?.setAccessibilityLabel(ClickThruConfiguration.name)
 
@@ -53,6 +57,20 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
     private func toggleEnabled() {
         preferences.isEnabled.toggle()
         refreshPermission()
+    }
+
+    private static func frontmostApp() -> (identifier: String, name: String)? {
+        guard let app = NSWorkspace.shared.frontmostApplication, app.activationPolicy == .regular,
+            let identifier = app.bundleIdentifier
+        else { return nil }
+        return (identifier, app.localizedName ?? identifier)
+    }
+
+    private func setExcludedApp(identifier: String, name: String?) {
+        var excludedApps = preferences.excludedApps
+        excludedApps[identifier] = name
+        preferences.excludedApps = excludedApps
+        clickEventTap.excludedBundleIdentifiers = Set(excludedApps.keys)
     }
 
     private func showFirstLaunchExplanation() {

@@ -12,4 +12,9 @@ struct ClickThruPreferences {
         get { defaults.bool(forKey: ClickThruConfiguration.enabledKey) }
         nonmutating set { defaults.set(newValue, forKey: ClickThruConfiguration.enabledKey) }
     }
+
+    var excludedApps: [String: String] {
+        get { defaults.dictionary(forKey: ClickThruConfiguration.excludedAppsKey) as? [String: String] ?? [:] }
+        nonmutating set { defaults.set(newValue, forKey: ClickThruConfiguration.excludedAppsKey) }
+    }
 }

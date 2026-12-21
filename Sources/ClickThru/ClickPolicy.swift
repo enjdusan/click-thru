@@ -13,7 +13,7 @@ struct ClickWindow: Equatable {
 enum ClickPolicy {
     static func target(
         at point: CGPoint, in windows: [ClickWindow], frontmostProcess: pid_t?, ownProcess: pid_t, enabled: Bool,
-        trusted: Bool, isPlainPress: Bool
+        trusted: Bool, isPlainPress: Bool, isExcludedDestination: (pid_t) -> Bool
     ) -> ClickWindow? {
         guard enabled, trusted, isPlainPress, let frontmostProcess else { return nil }
 
@@ -35,7 +35,7 @@ enum ClickPolicy {
         let destinationWindows = visibleWindows.filter {
             $0.layer == ClickThruConfiguration.normalWindowLayer && $0.processIdentifier == target.processIdentifier
         }
-        guard destinationWindows.count == 1 else { return nil }
+        guard destinationWindows.count == 1, !isExcludedDestination(target.processIdentifier) else { return nil }
         return target
     }
 }

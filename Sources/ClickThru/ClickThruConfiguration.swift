@@ -16,10 +16,15 @@ enum ClickThruConfiguration {
     static let notNow = "Not Now"
     static let startAtLogin = "Start at Login"
     static let startAtLoginChangeFailed = "Could not change Start at Login."
+    static let excludedApps = "Excluded Apps"
+    static let excludeApp = "Exclude %@"
+    static let removeExcludedApp = "Remove %@"
+    static let noExcludedApps = "No Excluded Apps"
     static let quit = "Quit ClickThru"
     static let icon = "cursorarrow"
     static let blockedIcon = "cursorarrow.slash"
     static let enabledKey = "clickThroughEnabled"
+    static let excludedAppsKey = "excludedApps"
     static let explanationShownKey = "accessibilityExplanationShown"
     static let normalWindowLayer = CGWindowLevelForKey(.normalWindow)
     static let popupMenuLayer = CGWindowLevelForKey(.popUpMenuWindow)
