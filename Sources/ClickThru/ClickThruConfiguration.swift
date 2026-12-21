@@ -14,6 +14,8 @@ enum ClickThruConfiguration {
     static let openAccessibilitySettings = "Open Accessibility Settings"
     static let settingsAddress = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
     static let notNow = "Not Now"
+    static let startAtLogin = "Start at Login"
+    static let startAtLoginChangeFailed = "Could not change Start at Login."
     static let quit = "Quit ClickThru"
     static let icon = "cursorarrow"
     static let blockedIcon = "cursorarrow.slash"
@@ -31,7 +33,9 @@ enum ClickThruConfiguration {
     static let clickModifiers: CGEventFlags = [
         .maskAlphaShift, .maskShift, .maskControl, .maskAlternate, .maskCommand, .maskSecondaryFn, .maskHelp,
     ]
-    static let orderedMouseEvents: CGEventMask = [CGEventType.leftMouseDown, .leftMouseUp, .leftMouseDragged].reduce(0)
-    { $0 | (1 << $1.rawValue) }
+    static let orderedMouseEvents: CGEventMask =
+        (1 << CGEventType.leftMouseDown.rawValue)
+        | (1 << CGEventType.leftMouseUp.rawValue)
+        | (1 << CGEventType.leftMouseDragged.rawValue)
     static let permissionRefreshInterval: TimeInterval = 1
 }

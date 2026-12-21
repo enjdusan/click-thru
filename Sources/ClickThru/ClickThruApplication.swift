@@ -1,6 +1,7 @@
 import AppKit
 
-@MainActor final class ClickThruApplication: NSObject, NSApplicationDelegate {
+@MainActor
+final class ClickThruApplication: NSObject, NSApplicationDelegate {
     private let clickEventTap = ClickEventTap()
     private let preferences = ClickThruPreferences()
     private lazy var clickThruMenu = ClickThruMenu(
