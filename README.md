@@ -24,7 +24,7 @@ Run `make test` to check the window choice, menu and saved preferences.
 2. Pause ClickThru and focus Codex. Click **Add one** once. Check that the browser gains focus and the count stays unchanged. Use a browser where the first click only focuses the window.
 3. Enable ClickThru and focus Codex. Move the pointer over the button. Check that Codex keeps focus. Click **Add one** once. Check that the browser gains focus and the count increases by one.
 4. Repeat with the link, text field and toggle. Check that double-clicks, drags and shortcut clicks keep their normal behavior. Dismiss an open menu by clicking over the button. Check that the count stays unchanged.
-5. Pause ClickThru and relaunch it. Check that the icon still shows the off state. Repeat step 2.
+5. Pause ClickThru and repeat the counter check in step 2 right away. Quit and reopen ClickThru. Check that the icon still shows the off state, then repeat the counter check.
 
 ### Check two windows of the same app
 

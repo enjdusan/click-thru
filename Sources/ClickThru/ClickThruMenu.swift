@@ -114,6 +114,13 @@ final class ClickThruMenu: NSObject, NSMenuDelegate {
         instructionsItem.isHidden = hasAccessibilityAccess
     }
 
+    func updateStatusButton(_ button: NSStatusBarButton?, status: ClickThruStatus) {
+        guard let button else { return }
+        button.image = Self.statusImage(for: status)
+        button.setAccessibilityValue(status.message)
+        button.toolTip = status.message
+    }
+
     func showAccessibilityExplanation() {
         let alert = NSAlert()
         alert.messageText = ClickThruConfiguration.accessExplanation

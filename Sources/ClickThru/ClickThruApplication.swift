@@ -37,9 +37,7 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
         let enabled = preferences.isEnabled
         let status = applyClickThrough(enabled: enabled)
         clickThruMenu.update(status: status, enabled: enabled)
-        statusItem.button?.image = ClickThruMenu.statusImage(for: status)
-        statusItem.button?.setAccessibilityValue(status.message)
-        statusItem.button?.toolTip = status.message
+        clickThruMenu.updateStatusButton(statusItem.button, status: status)
     }
 
     private func applyClickThrough(enabled: Bool) -> ClickThruStatus {
