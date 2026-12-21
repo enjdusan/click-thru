@@ -1,8 +1,11 @@
 import AppKit
 
-@MainActor
-final class ClickThruApplication: NSObject, NSApplicationDelegate {
-    private let clickThruMenu = ClickThruMenu(openAccessibilitySettings: AccessibilityPermission.openSettings)
+@MainActor final class ClickThruApplication: NSObject, NSApplicationDelegate {
+    private let clickEventTap = ClickEventTap()
+    private let preferences = ClickThruPreferences()
+    private lazy var clickThruMenu = ClickThruMenu(
+        openAccessibilitySettings: AccessibilityPermission.openSettings,
+        toggleClickThrough: { [weak self] in self?.toggleEnabled() })
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private var permissionTimer: Timer?
 
@@ -12,12 +15,8 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
 
         refreshPermission()
         let timer = Timer(
-            timeInterval: ClickThruConfiguration.permissionRefreshInterval,
-            target: self,
-            selector: #selector(refreshPermission),
-            userInfo: nil,
-            repeats: true
-        )
+            timeInterval: ClickThruConfiguration.permissionRefreshInterval, target: self,
+            selector: #selector(refreshPermission), userInfo: nil, repeats: true)
         permissionTimer = timer
         RunLoop.main.add(timer, forMode: .common)
         showFirstLaunchExplanation()
@@ -25,21 +24,34 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         permissionTimer?.invalidate()
+        clickEventTap.stop()
         NSStatusBar.system.removeStatusItem(statusItem)
     }
 
     @objc private func refreshPermission() {
-        let hasAccessibilityAccess = AccessibilityPermission.isGranted
-        clickThruMenu.update(hasAccessibilityAccess: hasAccessibilityAccess)
+        let enabled = preferences.isEnabled
+        let status = applyClickThrough(enabled: enabled)
+        clickThruMenu.update(status: status, enabled: enabled)
+        statusItem.button?.image = NSImage(systemSymbolName: status.symbol, accessibilityDescription: status.message)
+        statusItem.button?.setAccessibilityValue(status.message)
+        statusItem.button?.toolTip = status.message
+    }
 
-        let symbol = hasAccessibilityAccess ? ClickThruConfiguration.icon : ClickThruConfiguration.blockedIcon
-        let state =
-            hasAccessibilityAccess
-            ? ClickThruConfiguration.clickThroughInactive
-            : ClickThruConfiguration.accessRequired
-        statusItem.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: state)
-        statusItem.button?.setAccessibilityValue(state)
-        statusItem.button?.toolTip = state
+    private func applyClickThrough(enabled: Bool) -> ClickThruStatus {
+        guard AccessibilityPermission.isGranted else {
+            clickEventTap.stop()
+            return .permissionRequired
+        }
+        guard enabled else {
+            clickEventTap.stop()
+            return .off
+        }
+        return clickEventTap.start() ? .running : .unavailable
+    }
+
+    private func toggleEnabled() {
+        preferences.isEnabled.toggle()
+        refreshPermission()
     }
 
     private func showFirstLaunchExplanation() {
@@ -54,8 +66,6 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: ClickThruConfiguration.openAccessibilitySettings)
         alert.addButton(withTitle: ClickThruConfiguration.notNow)
         NSApplication.shared.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn {
-            AccessibilityPermission.openSettings()
-        }
+        if alert.runModal() == .alertFirstButtonReturn { AccessibilityPermission.openSettings() }
     }
 }

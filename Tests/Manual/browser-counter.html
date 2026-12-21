@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClickThru counter test</title>
+  <style>
+    body { font: 1.25rem system-ui; margin: 3rem; }
+    button, input { font: inherit; }
+    p { margin-block: 1.5rem; }
+  </style>
+</head>
+<body>
+  <h1>ClickThru counter test</h1>
+  <p>Click the button once. Check that the count changes by one.</p>
+  <p>
+    <button id="increment" type="button">Add one</button>
+    <output id="count" for="increment" aria-label="Click count">0</output>
+  </p>
+  <p><label><input type="checkbox"> Test toggle</label></p>
+  <p><label>Test text <input type="text"></label></p>
+  <p><a id="open-link" href="#linked">Test link</a> <output id="link-count" for="open-link" aria-label="Link click count">0</output></p>
+  <p id="linked">Double-click a word or drag across this text.</p>
+  <script>
+    function countClicks(control, output) {
+      let count = 0;
+      document.getElementById(control).addEventListener('click', () => {
+        count += 1;
+        document.getElementById(output).value = String(count);
+      });
+    }
+    countClicks('increment', 'count');
+    countClicks('open-link', 'link-count');
+  </script>
+</body>
+</html>
