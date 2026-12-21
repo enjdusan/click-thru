@@ -35,13 +35,13 @@ final class ClickThruMenu: NSObject, NSMenuDelegate {
     private let exclusionsMenu = NSMenu()
     private let toggleClickThrough: () -> Void
     private let openAccessibilitySettings: () -> Void
-    private let frontmostApp: () -> (identifier: String, name: String)?
+    private let frontmostApp: () -> IdentifiedApp?
     private let excludedApps: () -> [String: String]
     private let updateExclusions: (AppExclusionChange) -> Void
 
     init(
         openAccessibilitySettings: @escaping () -> Void, toggleClickThrough: @escaping () -> Void,
-        frontmostApp: @escaping () -> (identifier: String, name: String)?,
+        frontmostApp: @escaping () -> IdentifiedApp?,
         excludedApps: @escaping () -> [String: String],
         updateExclusions: @escaping (AppExclusionChange) -> Void
     ) {
@@ -76,17 +76,18 @@ final class ClickThruMenu: NSObject, NSMenuDelegate {
         let currentApp = frontmostApp()
         let exclusions = excludedApps()
         exclusionsMenu.removeAllItems()
-        if let currentApp, exclusions[currentApp.identifier] == nil {
+        if let currentApp, exclusions[currentApp.bundleIdentifier] == nil {
             addExclusionItem(
                 String(format: ClickThruConfiguration.excludeApp, currentApp.name),
-                change: .add(identifier: currentApp.identifier, name: currentApp.name))
+                change: .add(currentApp))
         }
         if exclusionsMenu.numberOfItems > 0, !exclusions.isEmpty { exclusionsMenu.addItem(.separator()) }
 
         let sortedExclusions = exclusions.sorted { $0.value.localizedStandardCompare($1.value) == .orderedAscending }
-        for (identifier, name) in sortedExclusions {
+        for (bundleIdentifier, name) in sortedExclusions {
             addExclusionItem(
-                String(format: ClickThruConfiguration.removeExcludedApp, name), change: .remove(identifier: identifier))
+                String(format: ClickThruConfiguration.removeExcludedApp, name),
+                change: .remove(bundleIdentifier: bundleIdentifier))
         }
         guard exclusionsMenu.numberOfItems == 0 else { return }
         exclusionsMenu.addItem(withTitle: ClickThruConfiguration.noExcludedApps, action: nil, keyEquivalent: "")
@@ -111,6 +112,25 @@ final class ClickThruMenu: NSObject, NSMenuDelegate {
             hasAccessibilityAccess ? ClickThruConfiguration.accessGranted : ClickThruConfiguration.accessRequired
         statusItem.title = hasAccessibilityAccess ? status.message : ClickThruConfiguration.accessExplanation
         instructionsItem.isHidden = hasAccessibilityAccess
+    }
+
+    func showAccessibilityExplanation() {
+        let alert = NSAlert()
+        alert.messageText = ClickThruConfiguration.accessExplanation
+        alert.informativeText = ClickThruConfiguration.accessInstructions
+        alert.addButton(withTitle: ClickThruConfiguration.openAccessibilitySettings)
+        alert.addButton(withTitle: ClickThruConfiguration.notNow)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { openAccessibilitySettings() }
+    }
+
+    static func statusImage(
+        for status: ClickThruStatus,
+        loadSymbol: (String, String?) -> NSImage? = NSImage.init(systemSymbolName:accessibilityDescription:)
+    ) -> NSImage? {
+        let image = loadSymbol(status.symbol, status.message)
+        guard status != .running else { return image }
+        return image ?? loadSymbol(ClickThruConfiguration.blockedFallbackIcon, status.message)
     }
 
     @objc private func toggleEnabled() { toggleClickThrough() }

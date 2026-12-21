@@ -5,50 +5,53 @@ import XCTest
 
 final class ClickThruPreferencesTests: XCTestCase {
     func testFirstLaunchFlagPersistsAcrossLaunches() throws {
-        let suite = UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let launch = isolatedPreferenceLauncher()
 
-        let preferences = ClickThruPreferences(defaults: defaults)
+        let preferences = try launch()
         XCTAssertFalse(preferences.hasHandledFirstLaunch)
         preferences.hasHandledFirstLaunch = true
 
-        let nextLaunch = ClickThruPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        let nextLaunch = try launch()
         XCTAssertTrue(nextLaunch.hasHandledFirstLaunch)
     }
 
     func testAppExclusionsStartEmptyAndRememberChangesAcrossLaunches() throws {
-        let suite = UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let launch = isolatedPreferenceLauncher()
 
-        let browserIdentifier = "example.browser"
-        let browserName = "Browser"
-        let preferences = ClickThruPreferences(defaults: defaults)
+        let browser = TestApps.browser
+        let preferences = try launch()
         XCTAssertTrue(preferences.excludedApps.isEmpty)
         preferences.isEnabled = false
-        preferences.updateExclusions(.add(identifier: browserIdentifier, name: browserName))
+        preferences.updateExclusions(.add(browser))
 
-        let nextLaunch = ClickThruPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
-        XCTAssertEqual(nextLaunch.excludedApps, [browserIdentifier: browserName])
+        let nextLaunch = try launch()
+        XCTAssertEqual(nextLaunch.excludedApps, [browser.bundleIdentifier: browser.name])
         XCTAssertFalse(nextLaunch.isEnabled)
-        nextLaunch.updateExclusions(.remove(identifier: browserIdentifier))
+        nextLaunch.updateExclusions(.remove(bundleIdentifier: browser.bundleIdentifier))
 
-        let finalLaunch = ClickThruPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        let finalLaunch = try launch()
         XCTAssertTrue(finalLaunch.excludedApps.isEmpty)
         XCTAssertFalse(finalLaunch.isEnabled)
     }
 
     func testClickThroughStartsOnAndRemembersWhenTurnedOff() throws {
-        let suite = UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let launch = isolatedPreferenceLauncher()
 
-        let preferences = ClickThruPreferences(defaults: defaults)
+        let preferences = try launch()
         XCTAssertTrue(preferences.isEnabled)
         preferences.isEnabled = false
 
-        let nextLaunch = ClickThruPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        let nextLaunch = try launch()
         XCTAssertFalse(nextLaunch.isEnabled)
+    }
+}
+
+extension XCTestCase {
+    func isolatedPreferenceLauncher() -> () throws -> ClickThruPreferences {
+        let suite = UUID().uuidString
+        addTeardownBlock {
+            try XCTUnwrap(UserDefaults(suiteName: suite)).removePersistentDomain(forName: suite)
+        }
+        return { ClickThruPreferences(defaults: try XCTUnwrap(UserDefaults(suiteName: suite))) }
     }
 }

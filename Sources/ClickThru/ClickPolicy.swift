@@ -10,15 +10,6 @@ struct ClickWindow: Equatable {
     var isVisible: Bool { opacity > 0 && !bounds.isEmpty }
 }
 
-struct ClickTarget {
-    let window: ClickWindow
-    let activationMayCoverClick: Bool
-
-    func allowsActivation(windowPreselected: Bool) -> Bool {
-        windowPreselected || !activationMayCoverClick
-    }
-}
-
 enum ClickPolicy {
     static func acceptsPress(type: CGEventType, event: CGEvent, enabled: Bool, trusted: @autoclosure () -> Bool) -> Bool {
         enabled && type == .leftMouseDown
@@ -31,7 +22,7 @@ enum ClickPolicy {
         at point: CGPoint, in windows: [ClickWindow], frontmostProcess: pid_t?, ownProcess: pid_t,
         focusedWindowBounds: () -> CGRect? = { nil },
         excludedBundleIdentifiers: Set<String>, bundleIdentifier: (pid_t) -> String?
-    ) -> ClickTarget? {
+    ) -> ClickWindow? {
         guard let frontmostProcess else { return nil }
 
         let visibleWindows = windows.filter(\.isVisible)
@@ -48,10 +39,14 @@ enum ClickPolicy {
             }), target.layer == ClickThruConfiguration.normalWindowLayer, target.processIdentifier != ownProcess
         else { return nil }
 
+        let needsActivation = target.processIdentifier != frontmostProcess
         guard
             !visibleWindows.contains(where: {
-                $0.number != target.number && $0.processIdentifier == target.processIdentifier
-                    && $0.layer == target.layer && $0.bounds == target.bounds
+                guard $0.number != target.number, $0.processIdentifier == target.processIdentifier else { return false }
+                let isIndistinguishable = $0.layer == target.layer && $0.bounds == target.bounds
+                let couldOverlapOnActivation =
+                    needsActivation && $0.layer != ClickThruConfiguration.cursorLayer && $0.bounds.contains(point)
+                return isIndistinguishable || couldOverlapOnActivation
             })
         else { return nil }
 
@@ -59,13 +54,24 @@ enum ClickPolicy {
             || bundleIdentifier(target.processIdentifier).map({ !excludedBundleIdentifiers.contains($0) }) == true
         else { return nil }
 
-        guard target.processIdentifier != frontmostProcess || focusedWindowBounds().map({ $0 != target.bounds }) == true
+        guard needsActivation || focusedWindowBounds().map({ $0 != target.bounds }) == true
         else { return nil }
 
-        let activationMayCoverClick = visibleWindows.contains {
-            $0.processIdentifier == target.processIdentifier && $0.number != target.number
-                && $0.layer != ClickThruConfiguration.cursorLayer && $0.bounds.contains(point)
+        return target
+    }
+
+    static func exactWindow<Window>(
+        matching bounds: CGRect, in windows: [Window], hitWindow: Window?,
+        boundsOf: (Window) -> CGRect?, sameWindow: (Window, Window) -> Bool
+    ) -> Window? {
+        guard let hitWindow else { return nil }
+        var match: Window?
+        for window in windows {
+            guard let frame = boundsOf(window) else { return nil }
+            guard frame == bounds else { continue }
+            guard match == nil, sameWindow(window, hitWindow) else { return nil }
+            match = window
         }
-        return ClickTarget(window: target, activationMayCoverClick: activationMayCoverClick)
+        return match
     }
 }

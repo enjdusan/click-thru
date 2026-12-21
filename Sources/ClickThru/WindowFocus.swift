@@ -8,7 +8,7 @@ enum WindowFocus {
         else { return }
         let ownProcess = ProcessInfo.processInfo.processIdentifier
 
-        func target() -> ClickTarget? {
+        func target() -> ClickWindow? {
             guard DispatchTime.now() < deadline,
                 AccessibilityPermission.isGranted,
                 NSWorkspace.shared.frontmostApplication?.processIdentifier == frontmostProcess,
@@ -25,32 +25,25 @@ enum WindowFocus {
                 })
         }
 
-        guard let selection = target() else { return }
-        let destination = selection.window
+        guard let destination = target() else { return }
         guard NSRunningApplication(processIdentifier: destination.processIdentifier)?.activationPolicy == .regular
         else { return }
 
-        let system = AXUIElementCreateSystemWide()
-        var hitElement: AXUIElement?
-        var hitProcess: pid_t = 0
-        guard setTimeLimit(on: system, deadline: deadline),
-            AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hitElement) == .success,
-            let hitElement, AXUIElementGetPid(hitElement, &hitProcess) == .success,
-            hitProcess == destination.processIdentifier
-        else { return }
-
         let application = AXUIElementCreateApplication(destination.processIdentifier)
-        guard let window = exactWindow(in: application, matching: destination.bounds, deadline: deadline),
-            let confirmedSelection = target(), confirmedSelection.window == destination
+        guard let windows = accessibilityWindows(in: application, deadline: deadline),
+            let window = ClickPolicy.exactWindow(
+                matching: destination.bounds, in: windows,
+                hitWindow: hitWindow(at: point, processIdentifier: destination.processIdentifier, deadline: deadline),
+                boundsOf: { frame(of: $0, deadline: deadline) },
+                sameWindow: { CFEqual($0, $1) }),
+            target() == destination
         else { return }
 
         let needsActivation = destination.processIdentifier != frontmostProcess
         if needsActivation {
             guard setTimeLimit(on: window, deadline: deadline) else { return }
-            let preselected = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue) == .success
-            guard confirmedSelection.allowsActivation(windowPreselected: preselected),
-                setTimeLimit(on: application, deadline: deadline)
-            else { return }
+            _ = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+            guard setTimeLimit(on: application, deadline: deadline) else { return }
             let result = AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
             guard result == .success || result == .cannotComplete else { return }
         } else {
@@ -122,23 +115,35 @@ enum WindowFocus {
         return windows
     }
 
-    private static func exactWindow(in application: AXUIElement, matching bounds: CGRect, deadline: DispatchTime)
-        -> AXUIElement?
-    {
+    private static func accessibilityWindows(in application: AXUIElement, deadline: DispatchTime) -> [AXUIElement]? {
         var value: CFTypeRef?
         guard setTimeLimit(on: application, deadline: deadline),
-            AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &value) == .success,
-            let windows = value as? [AXUIElement]
+            AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &value) == .success
+        else { return nil }
+        return value as? [AXUIElement]
+    }
+
+    private static func hitWindow(at point: CGPoint, processIdentifier: pid_t, deadline: DispatchTime) -> AXUIElement? {
+        let system = AXUIElementCreateSystemWide()
+        var hitElement: AXUIElement?
+        var hitProcess: pid_t = 0
+        var role: CFTypeRef?
+        guard setTimeLimit(on: system, deadline: deadline),
+            AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hitElement) == .success,
+            let hitElement, AXUIElementGetPid(hitElement, &hitProcess) == .success, hitProcess == processIdentifier,
+            setTimeLimit(on: hitElement, deadline: deadline),
+            AXUIElementCopyAttributeValue(hitElement, kAXRoleAttribute as CFString, &role) == .success,
+            let role = role as? String
         else { return nil }
 
-        var match: AXUIElement?
-        for window in windows {
-            guard let frame = frame(of: window, deadline: deadline) else { return nil }
-            guard frame == bounds else { continue }
-            guard match == nil else { return nil }
-            match = window
-        }
-        return match
+        if role == kAXWindowRole { return hitElement }
+
+        var containingWindow: CFTypeRef?
+        guard setTimeLimit(on: hitElement, deadline: deadline),
+            AXUIElementCopyAttributeValue(hitElement, kAXWindowAttribute as CFString, &containingWindow) == .success,
+            let containingWindow, CFGetTypeID(containingWindow) == AXUIElementGetTypeID()
+        else { return nil }
+        return (containingWindow as! AXUIElement)
     }
 
     private static func frame(of window: AXUIElement, deadline: DispatchTime) -> CGRect? {

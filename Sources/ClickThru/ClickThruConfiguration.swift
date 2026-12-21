@@ -23,6 +23,7 @@ enum ClickThruConfiguration {
     static let quit = "Quit ClickThru"
     static let icon = "cursorarrow"
     static let blockedIcon = "cursorarrow.slash"
+    static let blockedFallbackIcon = "pause.circle"
     static let enabledKey = "clickThroughEnabled"
     static let excludedAppsKey = "excludedApps"
     static let explanationShownKey = "accessibilityExplanationShown"

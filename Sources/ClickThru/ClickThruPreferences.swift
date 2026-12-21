@@ -1,8 +1,13 @@
 import Foundation
 
+struct IdentifiedApp {
+    let bundleIdentifier: String
+    let name: String
+}
+
 enum AppExclusionChange {
-    case add(identifier: String, name: String)
-    case remove(identifier: String)
+    case add(IdentifiedApp)
+    case remove(bundleIdentifier: String)
 }
 
 struct ClickThruPreferences {
@@ -31,10 +36,10 @@ struct ClickThruPreferences {
     func updateExclusions(_ change: AppExclusionChange) {
         var exclusions = excludedApps
         switch change {
-        case .add(let identifier, let name):
-            exclusions[identifier] = name
-        case .remove(let identifier):
-            exclusions.removeValue(forKey: identifier)
+        case .add(let app):
+            exclusions[app.bundleIdentifier] = app.name
+        case .remove(let bundleIdentifier):
+            exclusions.removeValue(forKey: bundleIdentifier)
         }
         excludedApps = exclusions
     }

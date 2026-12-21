@@ -10,8 +10,8 @@ private enum TestProcess {
     static let system: pid_t = 400
 }
 
-private let editorIdentifier = "example.editor"
-private let browserIdentifier = "example.browser"
+private let editorIdentifier = TestApps.editor.bundleIdentifier
+private let browserIdentifier = TestApps.browser.bundleIdentifier
 
 final class ClickPolicyTests: XCTestCase {
     private let editor = ClickWindow(
@@ -25,7 +25,7 @@ final class ClickPolicyTests: XCTestCase {
         number: 30, processIdentifier: TestProcess.browser, layer: ClickThruConfiguration.normalWindowLayer,
         bounds: CGRect(x: 400, y: 650, width: 400, height: 300), opacity: 1)
 
-    func testPlainClickChoosesTheVisibleBrowserWindow() { XCTAssertEqual(pick()?.window, browser) }
+    func testPlainClickChoosesTheVisibleBrowserWindow() { XCTAssertEqual(pick(), browser) }
 
     func testClickIntoAnExcludedAppPassesThroughUntilRemoved() {
         let windows = [editor, browser, otherBrowserWindow]
@@ -35,18 +35,18 @@ final class ClickPolicyTests: XCTestCase {
         XCTAssertNil(pick(point: otherBrowserButton, windows: windows, excludedApps: excludedApps))
 
         excludedApps.remove(browserIdentifier)
-        XCTAssertEqual(pick(windows: windows, excludedApps: excludedApps)?.window, browser)
+        XCTAssertEqual(pick(windows: windows, excludedApps: excludedApps), browser)
         XCTAssertEqual(
-            pick(point: otherBrowserButton, windows: windows, excludedApps: excludedApps)?.window, otherBrowserWindow)
+            pick(point: otherBrowserButton, windows: windows, excludedApps: excludedApps), otherBrowserWindow)
     }
 
     func testClickFromAnExcludedAppCanChooseAnAllowedDestination() {
-        XCTAssertEqual(pick(excludedApps: [editorIdentifier])?.window, browser)
+        XCTAssertEqual(pick(excludedApps: [editorIdentifier]), browser)
     }
 
     func testUnknownDestinationAppPassesThroughWhenExclusionsApply() {
         XCTAssertNil(pick(excludedApps: [editorIdentifier], bundleIdentifiers: [:]))
-        XCTAssertEqual(pick(bundleIdentifiers: [:])?.window, browser)
+        XCTAssertEqual(pick(bundleIdentifiers: [:]), browser)
     }
 
     func testPlainClickIntoTheActiveWindowPassesThrough() {
@@ -77,7 +77,7 @@ final class ClickPolicyTests: XCTestCase {
     }
 
     func testCapsLockStillAllowsAnUnmodifiedClick() throws {
-        XCTAssertEqual(pick(event: try press(flags: .maskAlphaShift))?.window, browser)
+        XCTAssertEqual(pick(event: try press(flags: .maskAlphaShift)), browser)
     }
 
     func testClickOutsideAnOpenMenuPassesThrough() {
@@ -100,14 +100,14 @@ final class ClickPolicyTests: XCTestCase {
     }
 
     func testClickChoosesAnExactWindowOfTheInactiveApp() {
-        XCTAssertEqual(pick(windows: [editor, otherBrowserWindow, browser])?.window, browser)
+        XCTAssertEqual(pick(windows: [editor, otherBrowserWindow, browser]), browser)
     }
 
     func testClickChoosesAnotherWindowOfTheActiveApp() {
         XCTAssertEqual(
             pick(
                 windows: [browser, otherBrowserWindow, editor], frontmost: browser.processIdentifier,
-                focusedWindowBounds: otherBrowserWindow.bounds)?.window,
+                focusedWindowBounds: otherBrowserWindow.bounds),
             browser)
     }
 
@@ -117,22 +117,20 @@ final class ClickPolicyTests: XCTestCase {
             bounds: CGRect(x: 650, y: 30, width: 400, height: 600), opacity: 1)
         let windows = [editor, upperBrowserWindow, browser]
 
-        XCTAssertEqual(pick(point: CGPoint(x: 700, y: 300), windows: windows)?.window, upperBrowserWindow)
-        XCTAssertEqual(pick(point: browserButton, windows: windows)?.window, browser)
+        let overlapPoint = CGPoint(x: 700, y: 300)
+        XCTAssertEqual(
+            pick(
+                point: overlapPoint, windows: windows, frontmost: browser.processIdentifier,
+                focusedWindowBounds: browser.bounds), upperBrowserWindow)
+        XCTAssertEqual(pick(point: browserButton, windows: windows), browser)
     }
 
-    func testOverlapAtTheClickRequiresSuccessfulWindowPreselection() throws {
+    func testInactiveAppCanRestoreAnotherWindowOverTheClick() {
         let overlappingWindow = ClickWindow(
             number: 31, processIdentifier: browser.processIdentifier, layer: browser.layer,
             bounds: CGRect(x: 450, y: 30, width: 400, height: 600), opacity: 1)
 
-        let target = try XCTUnwrap(pick(windows: [editor, browser, overlappingWindow]))
-        XCTAssertEqual(target.window, browser)
-        XCTAssertFalse(target.allowsActivation(windowPreselected: false))
-        XCTAssertTrue(target.allowsActivation(windowPreselected: true))
-
-        let targetWithoutOverlap = try XCTUnwrap(pick(windows: [editor, browser, otherBrowserWindow]))
-        XCTAssertTrue(targetWithoutOverlap.allowsActivation(windowPreselected: false))
+        XCTAssertNil(pick(windows: [editor, browser, overlappingWindow]))
     }
 
     func testIndistinguishableWindowsOfTheSameAppPassThrough() {
@@ -141,6 +139,20 @@ final class ClickPolicyTests: XCTestCase {
             bounds: browser.bounds, opacity: browser.opacity)
 
         XCTAssertNil(pick(windows: [browser, equalSizedBrowserWindow, editor]))
+    }
+
+    func testExactWindowRequiresTheAccessibilityHitToAgreeWithTheUniqueMatch() {
+        let windows = [browser, otherBrowserWindow]
+        func select(hitWindow: ClickWindow?, windows: [ClickWindow]) -> ClickWindow? {
+            ClickPolicy.exactWindow(
+                matching: browser.bounds, in: windows, hitWindow: hitWindow,
+                boundsOf: { $0.bounds }, sameWindow: { $0.number == $1.number })
+        }
+
+        XCTAssertNil(select(hitWindow: otherBrowserWindow, windows: windows))
+        XCTAssertNil(select(hitWindow: nil, windows: windows))
+        XCTAssertNil(select(hitWindow: browser, windows: [browser, browser]))
+        XCTAssertEqual(select(hitWindow: browser, windows: windows), browser)
     }
 
     func testUnknownTargetPassesThrough() {
@@ -155,7 +167,7 @@ final class ClickPolicyTests: XCTestCase {
         trusted: Bool = true, event: CGEvent? = nil, focusedWindowBounds: CGRect? = nil,
         excludedApps: Set<String> = [],
         bundleIdentifiers: [pid_t: String] = [TestProcess.editor: editorIdentifier, TestProcess.browser: browserIdentifier]
-    ) -> ClickTarget? {
+    ) -> ClickWindow? {
         guard let event = event ?? (try? press()),
             ClickPolicy.acceptsPress(type: event.type, event: event, enabled: enabled, trusted: trusted)
         else { return nil }

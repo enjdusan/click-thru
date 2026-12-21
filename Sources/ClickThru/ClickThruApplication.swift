@@ -14,7 +14,7 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
     private var permissionTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        clickEventTap.excludedBundleIdentifiers = Set(preferences.excludedApps.keys)
+        syncExclusions()
         statusItem.menu = clickThruMenu.menu
         statusItem.button?.setAccessibilityLabel(ClickThruConfiguration.name)
 
@@ -37,7 +37,7 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
         let enabled = preferences.isEnabled
         let status = applyClickThrough(enabled: enabled)
         clickThruMenu.update(status: status, enabled: enabled)
-        statusItem.button?.image = NSImage(systemSymbolName: status.symbol, accessibilityDescription: status.message)
+        statusItem.button?.image = ClickThruMenu.statusImage(for: status)
         statusItem.button?.setAccessibilityValue(status.message)
         statusItem.button?.toolTip = status.message
     }
@@ -59,15 +59,19 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
         refreshPermission()
     }
 
-    private static func frontmostApp() -> (identifier: String, name: String)? {
+    private static func frontmostApp() -> IdentifiedApp? {
         guard let app = NSWorkspace.shared.frontmostApplication, app.activationPolicy == .regular,
             let identifier = app.bundleIdentifier
         else { return nil }
-        return (identifier, app.localizedName ?? identifier)
+        return IdentifiedApp(bundleIdentifier: identifier, name: app.localizedName ?? identifier)
     }
 
     private func updateExclusions(_ change: AppExclusionChange) {
         preferences.updateExclusions(change)
+        syncExclusions()
+    }
+
+    private func syncExclusions() {
         clickEventTap.excludedBundleIdentifiers = Set(preferences.excludedApps.keys)
     }
 
@@ -76,12 +80,6 @@ final class ClickThruApplication: NSObject, NSApplicationDelegate {
         preferences.hasHandledFirstLaunch = true
         guard !AccessibilityPermission.isGranted else { return }
 
-        let alert = NSAlert()
-        alert.messageText = ClickThruConfiguration.accessExplanation
-        alert.informativeText = ClickThruConfiguration.accessInstructions
-        alert.addButton(withTitle: ClickThruConfiguration.openAccessibilitySettings)
-        alert.addButton(withTitle: ClickThruConfiguration.notNow)
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn { AccessibilityPermission.openSettings() }
+        clickThruMenu.showAccessibilityExplanation()
     }
 }

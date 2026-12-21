@@ -5,13 +5,10 @@ import XCTest
 
 final class ClickThruMenuTests: XCTestCase {
     @MainActor func testExclusionsUseTheAppAtMenuOpenAndCanBeRemovedWhileClickThroughIsBlocked() throws {
-        let suite = UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        let preferences = ClickThruPreferences(defaults: defaults)
+        let launch = isolatedPreferenceLauncher()
+        let preferences = try launch()
         preferences.isEnabled = false
-        let browser = (identifier: "example.browser", name: "Browser")
+        let browser = TestApps.browser
         var activeApp = browser
         let clickThruMenu = ClickThruMenu(
             openAccessibilitySettings: {}, toggleClickThrough: {},
@@ -21,21 +18,21 @@ final class ClickThruMenuTests: XCTestCase {
 
         clickThruMenu.update(status: .permissionRequired, enabled: preferences.isEnabled)
         clickThruMenu.menu.delegate?.menuNeedsUpdate?(clickThruMenu.menu)
-        let submenu = try XCTUnwrap(clickThruMenu.menu.item(withTitle: "Excluded Apps")?.submenu)
-        XCTAssertEqual(submenu.items.map(\.title), ["Exclude Browser"])
+        let submenu = try XCTUnwrap(clickThruMenu.menu.item(withTitle: TestMenuTitles.excludedApps)?.submenu)
+        XCTAssertEqual(submenu.items.map(\.title), [TestMenuTitles.excludeBrowser])
 
-        activeApp = (identifier: "example.editor", name: "Editor")
-        try choose("Exclude Browser", in: submenu)
-        XCTAssertEqual(preferences.excludedApps, [browser.identifier: browser.name])
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Accessibility access is required"))
+        activeApp = TestApps.editor
+        try choose(TestMenuTitles.excludeBrowser, in: submenu)
+        XCTAssertEqual(preferences.excludedApps, [browser.bundleIdentifier: browser.name])
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.accessRequired))
 
         clickThruMenu.update(status: .off, enabled: preferences.isEnabled)
         clickThruMenu.menu.delegate?.menuNeedsUpdate?(clickThruMenu.menu)
-        XCTAssertNotNil(submenu.item(withTitle: "Exclude Editor"))
-        try choose("Remove Browser", in: submenu)
+        XCTAssertNotNil(submenu.item(withTitle: TestMenuTitles.excludeEditor))
+        try choose(TestMenuTitles.removeBrowser, in: submenu)
         XCTAssertTrue(preferences.excludedApps.isEmpty)
         XCTAssertFalse(preferences.isEnabled)
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Click-through is off"))
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.clickThroughOff))
     }
 
     @MainActor func testMissingAccessExplainsThePermissionAndOffersSettings() {
@@ -43,44 +40,53 @@ final class ClickThruMenuTests: XCTestCase {
 
         clickThruMenu.update(status: .permissionRequired, enabled: true)
 
-        XCTAssertEqual(clickThruMenu.menu.items.first?.title, "Accessibility access is required")
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Add or turn on ClickThru in Accessibility settings."))
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Open Accessibility Settings"))
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Start at Login"))
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Quit ClickThru"))
+        XCTAssertEqual(clickThruMenu.menu.items.first?.title, TestMenuTitles.accessRequired)
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.accessInstructions))
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.openAccessibilitySettings))
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.startAtLogin))
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.quit))
     }
 
     @MainActor func testMenuShowsGrantRevocationAndRecoveryWhileClickThroughStaysOff() {
         let clickThruMenu = makeMenu()
 
         clickThruMenu.update(status: .off, enabled: false)
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Accessibility access granted"))
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Click-through is off"))
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.accessGranted))
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.clickThroughOff))
 
         clickThruMenu.update(status: .permissionRequired, enabled: false)
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Accessibility access is required"))
-        XCTAssertNil(clickThruMenu.menu.item(withTitle: "Accessibility access granted"))
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.accessRequired))
+        XCTAssertNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.accessGranted))
 
         clickThruMenu.update(status: .off, enabled: false)
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Accessibility access granted"))
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.accessGranted))
     }
 
-    @MainActor func testEnableItemReflectsTheSavedChoiceAndInvokesTheToggle() {
+    @MainActor func testEnableItemReflectsTheSavedChoiceAndInvokesTheToggle() throws {
         var requestedToggle = false
         let clickThruMenu = makeMenu(toggleClickThrough: { requestedToggle = true })
 
         clickThruMenu.update(status: .running, enabled: true)
-        guard let enableItem = clickThruMenu.menu.item(withTitle: "Enable ClickThru") else {
-            return XCTFail("Missing the enable item")
-        }
+        let enableItem = try XCTUnwrap(clickThruMenu.menu.item(withTitle: TestMenuTitles.enableClickThrough))
         XCTAssertEqual(enableItem.state, .on)
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Click-through is on"))
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.clickThroughOn))
         clickThruMenu.menu.performActionForItem(at: clickThruMenu.menu.index(of: enableItem))
         XCTAssertTrue(requestedToggle)
 
         clickThruMenu.update(status: .off, enabled: false)
         XCTAssertEqual(enableItem.state, .off)
-        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: "Click-through is off"))
+        XCTAssertNotNil(clickThruMenu.menu.item(withTitle: TestMenuTitles.clickThroughOff))
+    }
+
+    @MainActor func testEveryStatusHasAnIconWhenTheSlashedPointerIsUnavailable() {
+        let availableSymbol: (String, String?) -> NSImage? = { name, description in
+            guard name != TestMenuIcons.slashedPointer else { return nil }
+            return NSImage(systemSymbolName: name, accessibilityDescription: description)
+        }
+
+        for status: ClickThruStatus in [.running, .off, .permissionRequired, .unavailable] {
+            XCTAssertNotNil(ClickThruMenu.statusImage(for: status, loadSymbol: availableSymbol))
+        }
     }
 
     @MainActor private func makeMenu(toggleClickThrough: @escaping () -> Void = {}) -> ClickThruMenu {
