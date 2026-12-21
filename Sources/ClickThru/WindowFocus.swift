@@ -3,20 +3,28 @@ import ApplicationServices
 
 enum WindowFocus {
     static func prepareClick(at point: CGPoint, deadline: DispatchTime, excludedBundleIdentifiers: Set<String>) {
-        guard DispatchTime.now() < deadline, AccessibilityPermission.isGranted else { return }
-        let frontmostProcess = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        guard DispatchTime.now() < deadline, AccessibilityPermission.isGranted,
+            let frontmostProcess = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        else { return }
         let ownProcess = ProcessInfo.processInfo.processIdentifier
+
         func target() -> ClickWindow? {
-            guard DispatchTime.now() < deadline, let windows = onScreenWindows() else { return nil }
+            guard DispatchTime.now() < deadline,
+                NSWorkspace.shared.frontmostApplication?.processIdentifier == frontmostProcess,
+                let windows = onScreenWindows()
+            else { return nil }
             return ClickPolicy.target(
                 at: point, in: windows, frontmostProcess: frontmostProcess, ownProcess: ownProcess, enabled: true,
-                trusted: AccessibilityPermission.isGranted, isPlainPress: true
-            ) { processIdentifier in
-                guard !excludedBundleIdentifiers.isEmpty,
-                    let identifier = NSRunningApplication(processIdentifier: processIdentifier)?.bundleIdentifier
-                else { return false }
-                return excludedBundleIdentifiers.contains(identifier)
-            }
+                trusted: AccessibilityPermission.isGranted, isPlainPress: true,
+                focusedWindowBounds: {
+                    focusedWindowBounds(in: AXUIElementCreateApplication(frontmostProcess), deadline: deadline)
+                },
+                isExcludedDestination: { processIdentifier in
+                    guard !excludedBundleIdentifiers.isEmpty,
+                        let identifier = NSRunningApplication(processIdentifier: processIdentifier)?.bundleIdentifier
+                    else { return false }
+                    return excludedBundleIdentifiers.contains(identifier)
+                })
         }
 
         guard let destination = target(),
@@ -34,27 +42,56 @@ enum WindowFocus {
 
         let application = AXUIElementCreateApplication(destination.processIdentifier)
         guard let window = exactWindow(in: application, matching: destination.bounds, deadline: deadline),
-            target() == destination, setTimeLimit(on: window, deadline: deadline)
+            target() == destination
         else { return }
 
-        _ = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
-        guard setTimeLimit(on: application, deadline: deadline) else { return }
-        let result = AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-        guard result == .success || result == .cannotComplete else { return }
+        let needsActivation = destination.processIdentifier != frontmostProcess
+        if needsActivation {
+            guard setTimeLimit(on: window, deadline: deadline) else { return }
+            _ = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+            guard setTimeLimit(on: application, deadline: deadline) else { return }
+            let result = AXUIElementSetAttributeValue(application, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            guard result == .success || result == .cannotComplete else { return }
+        } else {
+            requestFocus(on: window, deadline: deadline)
+        }
 
+        var canRefocusAfterActivation = needsActivation
+        let attributes = [kAXFrontmostAttribute, kAXFocusedWindowAttribute] as CFArray
         while setTimeLimit(on: application, deadline: deadline) {
             var values: CFArray?
-            let attributes = [kAXFrontmostAttribute, kAXFocusedWindowAttribute] as CFArray
             if AXUIElementCopyMultipleAttributeValues(application, attributes, [], &values) == .success,
-                let values = values as? [Any], values.count == 2, values[0] as? Bool == true,
-                CFEqual(values[1] as CFTypeRef, window)
+                let values = values as? [Any], values.count == 2, values[0] as? Bool == true
             {
-                return
+                if CFEqual(values[1] as CFTypeRef, window) { return }
+                if canRefocusAfterActivation {
+                    // Some apps restore their last focused window during activation.
+                    canRefocusAfterActivation = false
+                    requestFocus(on: window, deadline: deadline)
+                }
             }
             let remaining = remainingTime(until: deadline)
             guard remaining > 0 else { return }
             Thread.sleep(forTimeInterval: min(remaining, ClickThruConfiguration.focusPollInterval))
         }
+    }
+
+    private static func requestFocus(on window: AXUIElement, deadline: DispatchTime) {
+        guard setTimeLimit(on: window, deadline: deadline) else { return }
+        _ = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+        guard setTimeLimit(on: window, deadline: deadline) else { return }
+        _ = AXUIElementSetAttributeValue(window, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        guard setTimeLimit(on: window, deadline: deadline) else { return }
+        _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+    }
+
+    private static func focusedWindowBounds(in application: AXUIElement, deadline: DispatchTime) -> CGRect? {
+        var value: CFTypeRef?
+        guard setTimeLimit(on: application, deadline: deadline),
+            AXUIElementCopyAttributeValue(application, kAXFocusedWindowAttribute as CFString, &value) == .success,
+            let value, CFGetTypeID(value) == AXUIElementGetTypeID()
+        else { return nil }
+        return frame(of: value as! AXUIElement, deadline: deadline)
     }
 
     private static func onScreenWindows() -> [ClickWindow]? {
@@ -87,25 +124,29 @@ enum WindowFocus {
 
         var match: AXUIElement?
         for window in windows {
-            var values: CFArray?
-            let attributes = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
-            guard setTimeLimit(on: window, deadline: deadline),
-                AXUIElementCopyMultipleAttributeValues(window, attributes, [], &values) == .success,
-                let geometry = values as? [CFTypeRef], geometry.count == 2,
-                geometry.allSatisfy({ CFGetTypeID($0) == AXValueGetTypeID() })
-            else { return nil }
-
-            var position = CGPoint.zero
-            var size = CGSize.zero
-            guard AXValueGetValue(geometry[0] as! AXValue, .cgPoint, &position),
-                AXValueGetValue(geometry[1] as! AXValue, .cgSize, &size)
-            else { return nil }
-
-            guard CGRect(origin: position, size: size) == bounds else { continue }
+            guard let frame = frame(of: window, deadline: deadline) else { return nil }
+            guard frame == bounds else { continue }
             guard match == nil else { return nil }
             match = window
         }
         return match
+    }
+
+    private static func frame(of window: AXUIElement, deadline: DispatchTime) -> CGRect? {
+        var values: CFArray?
+        let attributes = [kAXPositionAttribute, kAXSizeAttribute] as CFArray
+        guard setTimeLimit(on: window, deadline: deadline),
+            AXUIElementCopyMultipleAttributeValues(window, attributes, [], &values) == .success,
+            let geometry = values as? [CFTypeRef], geometry.count == 2,
+            geometry.allSatisfy({ CFGetTypeID($0) == AXValueGetTypeID() })
+        else { return nil }
+
+        var position = CGPoint.zero
+        var size = CGSize.zero
+        guard AXValueGetValue(geometry[0] as! AXValue, .cgPoint, &position),
+            AXValueGetValue(geometry[1] as! AXValue, .cgSize, &size)
+        else { return nil }
+        return CGRect(origin: position, size: size)
     }
 
     private static func setTimeLimit(on element: AXUIElement, deadline: DispatchTime) -> Bool {

@@ -13,7 +13,8 @@ struct ClickWindow: Equatable {
 enum ClickPolicy {
     static func target(
         at point: CGPoint, in windows: [ClickWindow], frontmostProcess: pid_t?, ownProcess: pid_t, enabled: Bool,
-        trusted: Bool, isPlainPress: Bool, isExcludedDestination: (pid_t) -> Bool
+        trusted: Bool, isPlainPress: Bool, focusedWindowBounds: () -> CGRect? = { nil },
+        isExcludedDestination: (pid_t) -> Bool
     ) -> ClickWindow? {
         guard enabled, trusted, isPlainPress, let frontmostProcess else { return nil }
 
@@ -28,14 +29,20 @@ enum ClickPolicy {
         guard
             let target = visibleWindows.first(where: {
                 $0.layer != ClickThruConfiguration.cursorLayer && $0.bounds.contains(point)
-            }), target.layer == ClickThruConfiguration.normalWindowLayer, target.processIdentifier != frontmostProcess,
-            target.processIdentifier != ownProcess
+            }), target.layer == ClickThruConfiguration.normalWindowLayer, target.processIdentifier != ownProcess
         else { return nil }
 
-        let destinationWindows = visibleWindows.filter {
-            $0.layer == ClickThruConfiguration.normalWindowLayer && $0.processIdentifier == target.processIdentifier
+        guard
+            !visibleWindows.contains(where: {
+                $0.number != target.number && $0.processIdentifier == target.processIdentifier
+                    && $0.layer == target.layer && $0.bounds == target.bounds
+            })
+        else { return nil }
+
+        guard !isExcludedDestination(target.processIdentifier) else { return nil }
+        if target.processIdentifier == frontmostProcess {
+            guard let bounds = focusedWindowBounds(), bounds != target.bounds else { return nil }
         }
-        guard destinationWindows.count == 1, !isExcludedDestination(target.processIdentifier) else { return nil }
         return target
     }
 }
